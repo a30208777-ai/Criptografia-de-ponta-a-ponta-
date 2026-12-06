@@ -1,0 +1,66 @@
+package e2ee.app
+
+import android.app.Activity
+import android.os.Bundle
+import android.text.InputType
+import android.widget.*
+import e2ee.E2ee
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Base64
+import kotlin.concurrent.thread
+
+/** Cliente do e2ee-conect.py para Android: mesmas chamadas RPC no Supabase, mesmo formato de bytes. */
+class MainActivity : Activity() {
+    private val prefs by lazy { getSharedPreferences("cfg", MODE_PRIVATE) }  // shortcut: chave privada em prefs privadas do app; use Keystore para endurecer
+    private fun field(hint: String, key: String, multi: Boolean = false) = EditText(this).apply {
+        setHint(hint); setText(prefs.getString(key, "")); if (multi) { inputType = InputType.TYPE_TEXT_FLAG_MULTI_LINE; minLines = 3 } else setSingleLine()
+    }
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        val url = field("Supabase URL", "url"); val anon = field("Anon key", "anon"); val tok = field("Token da empresa", "tok")
+        val priv = field("Minha chave privada (E2EE-PRIV-...)", "priv", true); val dest = field("Empresa de destino", "dest")
+        val inp = EditText(this).apply { hint = "Mensagem (cifrar) ou cifrado em base64 (decifrar)"; minLines = 3 }
+        val out = TextView(this).apply { setTextIsSelectable(true) }
+        fun save() = prefs.edit().putString("url", url.text.toString()).putString("anon", anon.text.toString()).putString("tok", tok.text.toString())
+            .putString("priv", priv.text.toString()).putString("dest", dest.text.toString()).apply()
+
+        fun rpc(fn: String, args: JSONObject): Any {
+            val c = URL(url.text.toString().trimEnd('/') + "/rest/v1/rpc/" + fn).openConnection() as HttpURLConnection
+            c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 20000; c.readTimeout = 20000
+            c.setRequestProperty("apikey", anon.text.toString()); c.setRequestProperty("Authorization", "Bearer " + anon.text)
+            c.setRequestProperty("Content-Type", "application/json"); c.outputStream.use { it.write(args.toString().toByteArray()) }
+            val body = c.inputStream.bufferedReader().readText()
+            return if (body.startsWith("[")) JSONArray(body) else body.trim('"')
+        }
+        fun work(f: () -> String) { save(); out.text = "..."; thread { val r = try { f() } catch (e: Exception) { "erro: ${e.message}" }; runOnUiThread { out.text = r } } }
+        fun myPriv(): ByteArray {
+            val p = E2ee.privParse(priv.text.toString()); val id = E2ee.keyId(E2ee.load(p).pub)
+            if (rpc("use_key", JSONObject().put("p_key_id", id)) != "ok") throw Exception("chave revogada: este IP foi banido do e2ee")
+            return p
+        }
+
+        val enc = Button(this).apply { text = "Cifrar e assinar"; setOnClickListener { work {
+            val p = myPriv(); val r = rpc("get_pub", JSONObject().put("p_token", tok.text).put("p_company", dest.text)) as JSONArray
+            if (r.length() == 0) throw Exception("empresa sem chave ativa")
+            val pub = Base64.getDecoder().decode(r.getJSONObject(0).getString("pub"))
+            Base64.getEncoder().encodeToString(E2ee.encrypt(inp.text.toString().toByteArray(), pub, p))
+        } } }
+        val dec = Button(this).apply { text = "Decifrar e verificar"; setOnClickListener { work {
+            val p = myPriv()
+            val (sid, msg) = E2ee.decrypt(Base64.getDecoder().decode(inp.text.toString().trim()), p) { id ->
+                val r = rpc("lookup_key", JSONObject().put("p_token", tok.text).put("p_key_id", id)) as JSONArray
+                if (r.length() > 0 && r.getJSONObject(0).getString("status") == "active") Base64.getDecoder().decode(r.getJSONObject(0).getString("pub")) else null
+            }
+            "assinado por $sid\n" + String(msg)
+        } } }
+
+        setContentView(ScrollView(this).apply { addView(LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(32, 32, 32, 32)
+            listOf(url, anon, tok, priv, dest, inp, enc, dec, out).forEach { addView(it) }
+        }) })
+    }
+}

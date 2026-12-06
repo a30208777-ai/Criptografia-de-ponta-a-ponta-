@@ -1,2 +1,13 @@
 # Criptografia-de-ponta-a-ponta-
 This is a code that allows the use of encryption; otherwise, all data is encrypted and sent to our databases where only two people (the company and the user) can use it Key 
+
+## Como funciona
+- `e2ee.py` — cifra/decifra. X25519 + ML-KEM-1024 (pós-quântico) → HKDF → embaralhamento de bytes → AES-256-GCM → ChaCha20-Poly1305 → AES-256-GCM-SIV. O remetente assina (Ed25519 + ML-DSA-65, as duas precisam valer) antes de cifrar.
+- `supabase/schema.sql` — registro com **só chaves públicas**, uma ativa por empresa, revogação e lista de IPs banidos. Aplique no projeto Supabase.
+- `keymanager.py` + `.github/workflows/keys.yml` — GitHub Actions: cria empresa+chave, varre o GitHub a cada 6h atrás de `E2EE-PRIV-<id>`, e ao achar: revoga, gera chave nova, entrega a privada por HTTPS na produção da empresa e envia e-mail ao dono.
+- `e2ee-conect.py` — cliente: `setup`, `enc EMPRESA`, `dec`. Usar chave revogada bane o IP.
+
+- `android/` + `e2ee.apk` — app Android (Kotlin + BouncyCastle), mesmo formato de bytes do Python (testado nos dois sentidos). Compila no Actions (`apk.yml`). O APK está assinado com chave de debug: instalável, mas troque por keystore própria antes de publicar. Não foi testado em aparelho.
+
+Secrets do repositório: `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SITE_URL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`.
+Requer `cryptography>=47` (ML-KEM/ML-DSA). Testes: `python e2ee.py test; python test_keymanager.py; python test_conect.py`.
