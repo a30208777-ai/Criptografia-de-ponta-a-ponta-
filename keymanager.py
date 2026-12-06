@@ -3,7 +3,7 @@
   keymanager.py create NOME EMAIL DELIVER_URL | rotate KEY_ID | scan
 Secrets do GitHub: só SUPABASE_URL e SUPABASE_SERVICE_KEY. SMTP e site_url ficam no Vault do Supabase
 (smtp_host, smtp_port, smtp_user, smtp_pass, mail_from, site_url); variáveis de ambiente SMTP_HOST etc. têm prioridade."""
-import os, sys, json, datetime, time, hashlib, secrets, smtplib, urllib.request, urllib.parse
+import os, sys, json, datetime, time, hashlib, secrets, smtplib, urllib.request, urllib.parse, urllib.error
 from email.message import EmailMessage
 import e2ee
 
@@ -72,7 +72,11 @@ def exposta(key_id):  # shortcut: só varre o GitHub público; para outras fonte
 
 def scan():
     for k in db("GET", "keys?status=eq.active&select=key_id"):
-        if exposta(k["key_id"]): rotate(k["key_id"])
+        try: achou = exposta(k["key_id"])
+        except urllib.error.HTTPError as e:
+            if e.code != 429: raise
+            print("busca limitada pelo GitHub (429), pulando", k["key_id"]); time.sleep(int(e.headers.get("Retry-After", 30))); continue
+        if achou: rotate(k["key_id"])
         time.sleep(7)  # limite da busca de código
 
 if __name__ == "__main__":

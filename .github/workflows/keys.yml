@@ -1,5 +1,6 @@
 name: keys
 on:
+  schedule: [{ cron: "17 */6 * * *" }]   # varre o GitHub a cada 6h por chaves vazadas
   workflow_dispatch:
     inputs:
       action: { description: "scan | rotate | create", required: true, default: scan }
