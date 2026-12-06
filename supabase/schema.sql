@@ -25,7 +25,7 @@ alter table keys enable row level security;
 alter table bans enable row level security;
 revoke all on companies, keys, bans from anon, authenticated;  -- só a service_role (GitHub Actions) acessa direto
 
-create or replace function _ip() returns text language sql stable as
+create or replace function _ip() returns text language sql stable set search_path = pg_catalog as
 $$ select coalesce(nullif(split_part(coalesce((nullif(current_setting('request.headers', true), '')::json) ->> 'x-forwarded-for', ''), ',', 1), ''), 'unknown') $$;
 
 create or replace function _gate(p_token text) returns uuid
