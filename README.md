@@ -13,3 +13,10 @@ Secrets do GitHub: só `SUPABASE_URL` e `SUPABASE_SERVICE_KEY`. A configuração
 (nomes: `smtp_host`, `smtp_port`, `smtp_user`, `smtp_pass`, `mail_from`, `site_url`), lida pela função `mail_config()` que só a `service_role` executa.
 O e-mail do dono vem de `companies.email`. Criar um segredo no Vault (SQL Editor do Supabase): `select vault.create_secret('valor', 'smtp_host');`
 Requer `cryptography>=47` (ML-KEM/ML-DSA). Testes: `python e2ee.py test; python test_keymanager.py; python test_conect.py`.
+
+## Vigilância automática (Render + Edge Function)
+- `render/scanner.py` roda como **cron job no Render a cada 5 minutos**: busca no GitHub público o texto `E2EE-PRIV-` e confere se há uma chave privada completa.
+- Se achar, chama a Edge Function **`internet-explorer-render`** (`supabase/functions/internet-explorer-render/index.ts`). Ela só age se a chave privada vazada derivar de fato para o `key_id` informado (evita rotação forçada com arquivo falso). Aí revoga, cria a chave nova, entrega na `deliver_url` da empresa e manda o e-mail (SMTP pelo Vault; use porta **465**, o Supabase bloqueia 25 e 587 nas Edge Functions).
+- Autenticação: header `x-render-secret` = secret `RENDER_SECRET` (mesmo valor no Supabase e no Render). Sem o secret a função responde 401.
+- No Render: `GITHUB_TOKEN` (PAT sem escopos), `FUNCTION_URL`, `RENDER_SECRET`, `OWN_REPO`.
+- Limite: só varre a busca de código do GitHub (branch padrão de repositórios públicos).
