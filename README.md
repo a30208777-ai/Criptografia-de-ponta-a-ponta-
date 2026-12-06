@@ -9,5 +9,14 @@ This is a code that allows the use of encryption; otherwise, all data is encrypt
 
 - `android/` + `e2ee.apk` — app Android (Kotlin + BouncyCastle), mesmo formato de bytes do Python (testado nos dois sentidos). Compila no Actions (`apk.yml`). O APK está assinado com chave de debug: instalável, mas troque por keystore própria antes de publicar. Não foi testado em aparelho.
 
-Secrets do repositório: `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SITE_URL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`.
+Secrets do GitHub: só `SUPABASE_URL` e `SUPABASE_SERVICE_KEY`. A configuração de e-mail fica no **Vault do Supabase**
+(nomes: `smtp_host`, `smtp_port`, `smtp_user`, `smtp_pass`, `mail_from`, `site_url`), lida pela função `mail_config()` que só a `service_role` executa.
+O e-mail do dono vem de `companies.email`. Criar um segredo no Vault (SQL Editor do Supabase): `select vault.create_secret('valor', 'smtp_host');`
 Requer `cryptography>=47` (ML-KEM/ML-DSA). Testes: `python e2ee.py test; python test_keymanager.py; python test_conect.py`.
+
+## Vigilância automática (Render + Edge Function)
+- `render/api.py` é uma API web (Render, plano free) com `GET /health` e `POST /scan` (header `x-render-secret`). Ela chama `render/scanner.py`, que busca no GitHub público o texto `E2EE-PRIV-` e confere se há uma chave privada completa.
+- Se achar, chama a Edge Function **`internet-explorer-render`** (`supabase/functions/internet-explorer-render/index.ts`). Ela só age se a chave privada vazada derivar de fato para o `key_id` informado (evita rotação forçada com arquivo falso). Aí revoga, cria a chave nova, entrega na `deliver_url` da empresa e manda o e-mail (SMTP pelo Vault; use porta **465**, o Supabase bloqueia 25 e 587 nas Edge Functions).
+- Autenticação: header `x-render-secret` = secret `RENDER_SECRET` (mesmo valor no Supabase e no Render). Sem o secret a função responde 401.
+- No Render: `GITHUB_TOKEN` (PAT sem escopos), `FUNCTION_URL`, `RENDER_SECRET`, `OWN_REPO`. O plano free dorme após 15 min sem tráfego: chame `POST /scan` a cada 5 min de fora (ex.: cron-job.org) para manter a vigilância.
+- Limite: só varre a busca de código do GitHub (branch padrão de repositórios públicos).

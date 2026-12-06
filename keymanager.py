@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Roda no GitHub Actions. Chaves públicas no Supabase; privada só passa pela produção da empresa.
   keymanager.py create NOME EMAIL DELIVER_URL | rotate KEY_ID | scan
-Env: SUPABASE_URL, SUPABASE_SERVICE_KEY, SITE_URL, SMTP_HOST/PORT/USER/PASS, MAIL_FROM, GITHUB_TOKEN, GITHUB_REPOSITORY"""
+Secrets do GitHub: só SUPABASE_URL e SUPABASE_SERVICE_KEY. SMTP e site_url ficam no Vault do Supabase
+(smtp_host, smtp_port, smtp_user, smtp_pass, mail_from, site_url); variáveis de ambiente SMTP_HOST etc. têm prioridade."""
 import os, sys, json, datetime, time, hashlib, secrets, smtplib, urllib.request, urllib.parse
 from email.message import EmailMessage
 import e2ee
@@ -21,10 +22,18 @@ def deliver(url, payload):  # True se a produção da empresa aceitou
     try: http("POST", url, payload); return True
     except Exception as e: print("entrega falhou:", type(e).__name__); return False
 
+def conf(k):  # env tem prioridade; senão Vault via rpc mail_config (só service_role)
+    if os.environ.get(k.upper()): return os.environ[k.upper()]
+    if not hasattr(conf, "v"):
+        sk = os.environ["SUPABASE_SERVICE_KEY"]
+        conf.v = http("POST", os.environ["SUPABASE_URL"].rstrip("/") + "/rest/v1/rpc/mail_config", {}, {"apikey": sk, "Authorization": "Bearer " + sk})
+    if k not in conf.v: sys.exit(f"falta '{k}' no Vault do Supabase (ou env {k.upper()})")
+    return conf.v[k]
+
 def mail(to, subject, body):
-    m = EmailMessage(); m["From"], m["To"], m["Subject"] = os.environ["MAIL_FROM"], to, subject; m.set_content(body)
-    with smtplib.SMTP(os.environ["SMTP_HOST"], int(os.environ.get("SMTP_PORT", 587))) as s:
-        s.starttls(); s.login(os.environ["SMTP_USER"], os.environ["SMTP_PASS"]); s.send_message(m)
+    m = EmailMessage(); m["From"], m["To"], m["Subject"] = conf("mail_from"), to, subject; m.set_content(body)
+    with smtplib.SMTP(conf("smtp_host"), int(conf("smtp_port"))) as s:
+        s.starttls(); s.login(conf("smtp_user"), conf("smtp_pass")); s.send_message(m)
 
 def new_key(company_id, extra=None):
     priv, pub = e2ee.gen(); kid = e2ee.key_id(pub)
@@ -45,7 +54,7 @@ def rotate(old_id):
     db("PATCH", "keys?key_id=eq." + urllib.parse.quote(old_id), {"status": "revoked", "revoked_at": datetime.datetime.now(datetime.timezone.utc).isoformat()})
     new_id, payload = new_key(k[0]["company_id"])
     ok = deliver(c["deliver_url"], payload)
-    site = os.environ.get("SITE_URL", "(site)")
+    site = conf("site_url")
     entrega = ("Uma nova chave foi criada e enviada para a sua produção." if ok else
                "Uma nova chave foi criada, mas não conseguimos entregá-la na sua produção.")
     mail(c["email"], "Sua chave E2EE foi encontrada exposta",
