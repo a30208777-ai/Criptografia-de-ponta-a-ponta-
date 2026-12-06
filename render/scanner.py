@@ -35,12 +35,15 @@ def scan(fetch_search=None, fetch_file=None):
         if len(items) < 100: break
     return list(found.values())
 
-def main():
+def run():
+    """Uma varredura. Retorna {"encontradas": n, "resultados": [...]}; a função nunca devolve chaves privadas."""
     findings = scan()
-    print(f"{len(findings)} chave(s) privada(s) com formato válido encontradas")
-    if not findings: return
+    if not findings: return {"encontradas": 0, "resultados": []}
     out = http("POST", os.environ["FUNCTION_URL"], {"findings": findings}, {"Content-Type": "application/json", "x-render-secret": os.environ["RENDER_SECRET"]})
-    for r in json.loads(out)["results"]: print(r)  # a função nunca devolve chaves privadas
+    return {"encontradas": len(findings), "resultados": json.loads(out)["results"]}
+
+def main():
+    print(json.dumps(run(), ensure_ascii=False))
 
 if __name__ == "__main__":
     try: main()
