@@ -8,7 +8,7 @@ class T(unittest.TestCase):
         def fake_db(m, p, b=None):
             calls.append((m, p.split("?")[0], b))
             return [{"company_id": "c1", "companies": {"name": "acme", "email": "dono@x", "deliver_url": "https://prod"}}] if m == "GET" else [{}]
-        with mock.patch.object(km, "db", fake_db), mock.patch.object(km, "mail", lambda *a: sent.append(a)), \
+        with mock.patch.object(km, "db", fake_db), mock.patch.object(km, "mail", lambda *a: sent.append(a)), mock.patch.object(km, "conf", lambda k: "https://site"), \
              mock.patch.object(km, "deliver", lambda u, p: sent.append(("dlv", u, p)) or True):
             km.rotate("old1")
         self.assertEqual([c[0] for c in calls], ["GET", "PATCH", "POST"])
@@ -17,7 +17,7 @@ class T(unittest.TestCase):
         priv = e2ee.priv_parse(dlv[2]["private_key"]); pub = e2ee.load(priv)[4]
         self.assertEqual(dlv[2]["key_id"], e2ee.key_id(pub)); self.assertEqual(calls[2][2]["key_id"], dlv[2]["key_id"])
         mailtxt = next(s for s in sent if s[0] == "dono@x")[2]
-        self.assertIn("old1", mailtxt); self.assertNotIn(dlv[2]["private_key"], mailtxt); self.assertNotIn("E2EE-PRIV", mailtxt)
+        self.assertIn("old1", mailtxt); self.assertIn("https://site", mailtxt); self.assertNotIn(dlv[2]["private_key"], mailtxt); self.assertNotIn("E2EE-PRIV", mailtxt)
 
     def test_scan_ignora_o_proprio_repo(self):
         os.environ["GITHUB_REPOSITORY"] = "me/repo"
