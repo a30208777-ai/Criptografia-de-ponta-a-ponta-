@@ -24,7 +24,7 @@
     <h1>E2EE — Sua chave</h1>
     <p id="estado"></p>
     <h2>Criar minha chave</h2>
-    <p>A chave é criada <strong>aqui no seu navegador</strong>. A parte privada nunca é enviada: só a pública vai para o registro.</p>
+    <p>O banco de dados gera a chave e a <strong>envia direto para a sua produção</strong> (a URL abaixo). A parte privada não passa por este site e não fica guardada no banco: só a pública é registrada. Cada chave aceita só <strong>2 portadores</strong>: o dono e o site da empresa.</p>
     <form id="s-form">
       <label>Nome da empresa <input id="s-nome" required minlength="2" maxlength="64" pattern="[A-Za-z0-9 _.\-]+" autocomplete="organization"></label>
       <label>E-mail do dono <input id="s-email" type="email" required autocomplete="email"></label>
@@ -45,10 +45,8 @@
   <section id="criada" hidden>
     <h1>Chave criada</h1>
     <p>Identificador da chave: <code id="r-id"></code></p>
-    <div class="aviso"><strong>Guarde agora.</strong> A chave privada e o token abaixo <strong>não são mostrados de novo</strong> e nunca saem deste navegador.</div>
-    <label>Chave privada <textarea id="r-key" rows="4" readonly></textarea></label>
-    <a class="btn" id="r-dl" href="#">Baixar o arquivo da chave</a>
-    <p>Token da empresa (para o cliente <code>e2ee-conect.py</code>): <code id="r-token"></code></p>
+    <div class="aviso">A chave privada e o token da empresa foram enviados para <code id="r-url"></code>. Guarde-os lá, num cofre de segredos. Este site <strong>nunca</strong> mostra a chave privada.</div>
+    <div class="aviso erro">Uma terceira pessoa que tentar usar a chave recebe uma chave falsa (<code>e…RR…o…r…</code>). Quem usar essa chave falsa é banido (IP e dispositivo).</div>
   </section>
 
   <section id="erro" hidden>

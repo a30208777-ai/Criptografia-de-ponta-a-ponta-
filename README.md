@@ -22,7 +22,9 @@ Requer `cryptography>=47` (ML-KEM/ML-DSA). Testes: `python e2ee.py test; python 
 - Limite: só varre a busca de código do GitHub (branch padrão de repositórios públicos).
 
 ## Site (GitHub Pages)
-- `site/`: o usuário cria a chave **no navegador** (a privada nunca é enviada; só a pública vai para o registro via `register_company`, com limite de 5 cadastros/hora por IP).
+- `site/`: o cadastro chama a Edge Function `create-company`: **o banco gera a chave** e a entrega (POST, https) na produção que o usuário digitou; só então registra a pública (limite de 5 cadastros/hora por IP). A privada e o token nunca passam pelo navegador nem ficam no banco. Se a produção não responder 2xx, nada é cadastrado.
+- **Limite de 2 portadores por chave** (`supabase/migrations/honeytoken_limit.sql`): o dono e o site da empresa. Um 3º dispositivo que consulta a chave recebe uma **chave-isca** `e…RR…o…r…` (32 caracteres, pública falsa de 3584 bytes, estável por dispositivo). Quem usa a isca (`use_key`/`lookup_key`/`key_status`) é banido por **IP e dispositivo**. Uso de chave revogada também bane.
+- **Dispositivo ≠ MAC de verdade:** o servidor não enxerga o MAC por HTTP. O cliente Python manda `sha256(MAC)`; o site e o app mandam um id aleatório guardado no aparelho. Quem apaga esse id volta como "novo dispositivo" (mas o ban por IP continua).
 - Ao entrar (com o arquivo `.key` lido localmente), o site consulta `key_status`. Se a chave foi exposta e substituída, redireciona para
   `?error=chaveex&chave=<id antigo>&chave-b=<id novo>&container=yaerrasdeletefgucomquifubaom&iduser=<3 dígitos aleatórios><e-mail>`.
   `chave` e `chave-b` são os **identificadores** (key_id) das chaves, nunca chaves privadas.

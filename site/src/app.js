@@ -1,4 +1,4 @@
-import { generate, fromPrivText, newToken, b64 } from "./keys.js";
+import { fromPrivText } from "./keys.js";
 
 const SUPABASE_URL = "https://mmpvktpvtekjqbdmupwg.supabase.co";
 const ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1tcHZrdHB2dGVranFiZG11cHdnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1OTAwMDksImV4cCI6MjExMjE2NjAwOX0.W2b_7YIlAdLQp8gnWquYR7YgRllPCy5clIAFg-Ni6h4";  // chave pública (anon)
@@ -18,6 +18,8 @@ async function rpc(fn, args) {
 // identidade local: só o id da chave, o e-mail e o prefixo aleatório. A chave privada NUNCA fica no navegador.
 const load = () => { try { return JSON.parse(localStorage.getItem("e2ee_id")); } catch { return null; } };
 const save = (id) => localStorage.setItem("e2ee_id", JSON.stringify(id));
+// id deste navegador: o servidor limita cada chave a 2 portadores e bane quem usar a chave-isca
+const device = () => { let d = localStorage.getItem("e2ee_dev"); if (!d) { d = [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, "0")).join(""); localStorage.setItem("e2ee_dev", d); } return d; };
 const rand3 = () => String(crypto.getRandomValues(new Uint16Array(1))[0] % 1000).padStart(3, "0");
 
 function redirectExposed(me, novo) {
@@ -26,12 +28,12 @@ function redirectExposed(me, novo) {
 }
 
 async function check(me) {
-  const rows = await rpc("key_status", { p_key_id: me.keyId });
+  const rows = await rpc("key_status", { p_key_id: me.keyId, p_device: device() });
   const s = rows[0];
-  if (!s) return say("estado", "Chave não encontrada no registro.");
+  if (!s) return say("estado", "Chave não encontrada no registro (ou este dispositivo foi banido).");
   if (s.status === "revoked" && s.replaced_by) return redirectExposed(me, s.replaced_by);
   if (s.status === "revoked") return say("estado", "Esta chave foi revogada e ainda não há chave nova. Crie uma nova abaixo.");
-  say("estado", `Chave ativa: ${me.keyId}`);
+  say("estado", `Chave ativa: ${s.key_id}`);
 }
 
 function errorView(q) {
@@ -46,14 +48,14 @@ function errorView(q) {
 }
 
 async function signup(ev) {
-  ev.preventDefault(); say("s-msg", "Gerando a chave no seu navegador…");
+  ev.preventDefault(); say("s-msg", "Criando a chave e enviando para a sua produção…");
   try {
     const name = $("s-nome").value.trim(), email = $("s-email").value.trim(), url = $("s-url").value.trim();
-    const k = await generate(), t = await newToken();
-    await rpc("register_company", { p_name: name, p_email: email, p_deliver_url: url, p_token_hash: t.hash, p_key_id: k.keyId, p_pub: b64(k.pub) });
-    save({ keyId: k.keyId, email, rand: rand3() });
-    $("r-id").textContent = k.keyId; $("r-token").textContent = t.token; $("r-key").value = k.privText;
-    const a = $("r-dl"); a.href = URL.createObjectURL(new Blob([k.privText], { type: "text/plain" })); a.download = `${name.replace(/[^A-Za-z0-9_.-]+/g, "_")}.key`;
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/create-company`, { method: "POST", headers: { apikey: ANON, Authorization: "Bearer " + ANON, "Content-Type": "application/json" }, body: JSON.stringify({ name, email, deliver_url: url }) });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.erro ?? `erro ${r.status}`);
+    save({ keyId: body.key_id, email, rand: rand3() });
+    $("r-id").textContent = body.key_id; $("r-url").textContent = url;
     show("criada");
   } catch (e) { say("s-msg", "Não foi possível criar: " + e.message); }
 }

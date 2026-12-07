@@ -18,21 +18,10 @@ export async function derive(priv) {
   return { pub, keyId: hex((await sha256(pub)).subarray(0, 16)) };
 }
 
-export async function generate() {
-  const priv = crypto.getRandomValues(new Uint8Array(160));
-  const { pub, keyId } = await derive(priv);
-  return { pub, keyId, privText: `E2EE-PRIV-${keyId}\n${b64(priv)}\n` };
-}
-
 export async function fromPrivText(text) {  // devolve o key_id; confere que a privada bate com o id do arquivo
   const [tag, body] = text.trim().split(/\s+/);
   const m = /^E2EE-PRIV-([0-9a-f]{32})$/.exec(tag ?? "");
   if (!m || !body) throw new Error("arquivo de chave inválido");
   if ((await derive(unb64(body))).keyId !== m[1]) throw new Error("a chave privada não confere com o identificador do arquivo");
   return m[1];
-}
-
-export async function newToken() {  // token de API da empresa: aparece uma vez; só o hash vai para o banco
-  const token = b64(crypto.getRandomValues(new Uint8Array(32))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  return { token, hash: hex(await sha256(new TextEncoder().encode(token))) };
 }
