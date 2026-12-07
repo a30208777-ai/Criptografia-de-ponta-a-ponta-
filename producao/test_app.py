@@ -32,5 +32,16 @@ try:
     sid, msg = e2ee.decrypt(base64.b64decode(r["cifrado"]), B, lambda i: apub if i == kid else None); assert msg == "olá beta".encode() and sid == kid
     blob = e2ee.encrypt("resposta".encode(), apub, B)   # B cifra para A; A decifra aqui e confere a assinatura de B
     c, r = call("/dec", {"cifrado": base64.b64encode(blob).decode()}); assert c == 200 and r["mensagem"] == "resposta" and r["assinado_por"] == e2ee.key_id(bpub), r
+    # modo envio: chave de uso único dos dois lados, sem registro e sem chave carregada
+    def post(path, body): return call(path, body, adm=False)
+    kA, kApub = e2ee.gen(); c, a = post("/envio/abrir", {}); assert c == 200, a
+    blob = e2ee.encrypt("segredo do envio".encode(), base64.b64decode(a["pub"]), kA)
+    env = {"eph_id": a["eph_id"], "signer_pub": base64.b64encode(kApub).decode(), "cifrado": base64.b64encode(blob).decode()}
+    assert post("/envio/enviar", env)[0] == 200
+    assert post("/envio/enviar", env)[0] == 403                       # a chave do servidor já foi removida: não reusa
+    assert call("/inbox", method="GET")[1]["mensagens"][0]["mensagem"] == "segredo do envio"
+    c, a = post("/envio/abrir", {}); bad = dict(env, eph_id=a["eph_id"], cifrado=base64.b64encode(blob[:-1] + bytes([blob[-1] ^ 1])).decode())
+    assert post("/envio/enviar", bad)[0] == 400 and post("/envio/enviar", dict(bad, cifrado=env["cifrado"]))[0] == 403  # falhou uma vez: chave queimada
+    print("ok: modo envio (uso único, não reaproveita a chave)")
     print("ok: entrega, validações e cifrar e decifrar com assinatura")
 finally: p.terminate()

@@ -25,10 +25,11 @@ class MainActivity : Activity() {
         super.onCreate(b)
         val url = field("Supabase URL", "url"); val anon = field("Anon key", "anon"); val tok = field("Token da empresa", "tok")
         val priv = field("Minha chave privada (E2EE-PRIV-...)", "priv", true); val dest = field("Empresa de destino", "dest")
+        val prod = field("Modo envio: URL da produção do destino (https://…)", "prod"); val sendKey = field("Modo envio: x-send-key (se a produção exigir)", "sendkey")
         val inp = EditText(this).apply { hint = "Mensagem (cifrar) ou cifrado em base64 (decifrar)"; minLines = 3 }
         val out = TextView(this).apply { setTextIsSelectable(true) }
         fun save() = prefs.edit().putString("url", url.text.toString()).putString("anon", anon.text.toString()).putString("tok", tok.text.toString())
-            .putString("priv", priv.text.toString()).putString("dest", dest.text.toString()).apply()
+            .putString("priv", priv.text.toString()).putString("dest", dest.text.toString()).putString("prod", prod.text.toString()).putString("sendkey", sendKey.text.toString()).apply()
 
         fun rpc(fn: String, args: JSONObject): Any {
             val c = URL(url.text.toString().trimEnd('/') + "/rest/v1/rpc/" + fn).openConnection() as HttpURLConnection
@@ -37,6 +38,15 @@ class MainActivity : Activity() {
             c.setRequestProperty("Content-Type", "application/json"); c.outputStream.use { it.write(args.toString().toByteArray()) }
             val body = c.inputStream.bufferedReader().readText()
             return if (body.startsWith("[")) JSONArray(body) else body.trim('"')
+        }
+        fun post(path: String, body: JSONObject): JSONObject {  // produção do destino (não é o Supabase)
+            val base = prod.text.toString().trim().trimEnd('/'); if (!base.startsWith("https://")) throw Exception("a URL da produção precisa ser https")
+            val c = URL(base + path).openConnection() as HttpURLConnection
+            c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 20000; c.readTimeout = 20000; c.setRequestProperty("Content-Type", "application/json")
+            if (sendKey.text.isNotEmpty()) c.setRequestProperty("x-send-key", sendKey.text.toString())
+            c.outputStream.use { it.write(body.toString().toByteArray()) }
+            val ok = c.responseCode in 200..299; val t = (if (ok) c.inputStream else c.errorStream).bufferedReader().readText()
+            if (!ok) throw Exception(runCatching { JSONObject(t).getString("erro") }.getOrDefault("erro ${c.responseCode}")); return JSONObject(t)
         }
         fun work(f: () -> String) { save(); out.text = "..."; thread { val r = try { f() } catch (e: Exception) { "erro: ${e.message}" }; runOnUiThread { out.text = r } } }
         fun myPriv(): ByteArray {
@@ -62,9 +72,21 @@ class MainActivity : Activity() {
             "assinado por $sid\n" + String(msg)
         } } }
 
+        // Modo envio: create-key cria uma chave de uso único NESTE envio (só na memória: não vai ao Supabase, nem à empresa, nem às prefs).
+        // O servidor da produção cria a dele só para este envio; o app cifra, apaga a sua e o servidor apaga a dele ao receber.
+        val send = Button(this).apply { text = "Enviar (chave de uso único)"; setOnClickListener { work {
+            val (kPriv, kPub) = E2ee.gen()
+            try {
+                val a = post("/envio/abrir", JSONObject())
+                val blob = E2ee.encrypt(inp.text.toString().toByteArray(), Base64.getDecoder().decode(a.getString("pub")), kPriv)
+                post("/envio/enviar", JSONObject().put("eph_id", a.getString("eph_id")).put("signer_pub", Base64.getEncoder().encodeToString(kPub)).put("cifrado", Base64.getEncoder().encodeToString(blob)))
+                "enviado. A chave de uso único foi apagada no app e no servidor."
+            } finally { kPriv.fill(0) }  // remove a chave do app, com sucesso ou erro
+        } } }
+
         setContentView(ScrollView(this).apply { addView(LinearLayout(this@MainActivity).apply {
             orientation = LinearLayout.VERTICAL; setPadding(32, 32, 32, 32)
-            listOf(url, anon, tok, priv, dest, inp, enc, dec, out).forEach { addView(it) }
+            listOf(url, anon, tok, priv, dest, prod, sendKey, inp, enc, dec, send, out).forEach { addView(it) }
         }) })
     }
 }
