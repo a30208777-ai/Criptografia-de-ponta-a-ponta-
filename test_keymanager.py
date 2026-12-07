@@ -19,6 +19,20 @@ class T(unittest.TestCase):
         mailtxt = next(s for s in sent if s[0] == "dono@x")[2]
         self.assertIn("old1", mailtxt); self.assertIn("https://site", mailtxt); self.assertNotIn(dlv[2]["private_key"], mailtxt); self.assertNotIn("E2EE-PRIV", mailtxt)
 
+    def test_daily_so_troca_se_a_producao_aceitar(self):
+        for aceita in (False, True):
+            calls = []
+            def fake_db(m, p, b=None):
+                calls.append((m, p.split("?")[0], b)); return [{"key_id": "old1", "company_id": "c1", "companies": {"name": "a", "deliver_url": "https://prod"}}] if m == "GET" else [{}]
+            with mock.patch.object(km, "db", fake_db), mock.patch.object(km, "deliver", lambda u, p: aceita):
+                if aceita: km.daily()
+                else:
+                    with self.assertRaises(SystemExit): km.daily()
+            if not aceita: self.assertEqual([c[0] for c in calls], ["GET"])  # nada foi alterado
+            else:
+                self.assertEqual([c[0] for c in calls], ["GET", "PATCH", "POST", "PATCH"])
+                self.assertEqual(calls[1][2]["revoke_reason"], "daily"); self.assertEqual(calls[3][2]["replaced_by"], calls[2][2]["key_id"])
+
     def test_scan_ignora_o_proprio_repo(self):
         os.environ["GITHUB_REPOSITORY"] = "me/repo"
         with mock.patch.object(km, "http", lambda *a, **k: {"items": [{"repository": {"full_name": "me/repo"}}]}), mock.patch.dict(os.environ, {"GITHUB_TOKEN": "t"}):

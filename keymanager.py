@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Roda no GitHub Actions. Chaves públicas no Supabase; privada só passa pela produção da empresa.
-  keymanager.py create NOME EMAIL DELIVER_URL | rotate KEY_ID | scan
+  keymanager.py create NOME EMAIL DELIVER_URL | rotate KEY_ID | scan | daily
 Secrets do GitHub: só SUPABASE_URL e SUPABASE_SERVICE_KEY. SMTP e site_url ficam no Vault do Supabase
 (smtp_host, smtp_port, smtp_user, smtp_pass, mail_from, site_url); variáveis de ambiente SMTP_HOST etc. têm prioridade."""
 import os, sys, json, datetime, time, hashlib, secrets, smtplib, urllib.request, urllib.parse, urllib.error
@@ -65,6 +65,20 @@ def rotate(old_id):
          "Agradeço a compreensão.\nNão responda a este e-mail.\n")
     print("rotacionada:", old_id, "->", new_id, "entregue:", ok)
 
+def daily():  # fim do dia: troca a chave de toda empresa. Entrega primeiro; se a produção recusar, a chave antiga fica e tenta de novo amanhã
+    falhas = 0
+    for k in db("GET", "keys?status=eq.active&public_mode=eq.false&select=key_id,company_id,companies(name,deliver_url)"):
+        old, c = k["key_id"], k["companies"]
+        priv, pub = e2ee.gen(); new_id = e2ee.key_id(pub)
+        if not deliver(c["deliver_url"], {"key_id": new_id, "private_key": e2ee.priv_text(priv, pub)}):
+            print("diária: entrega recusada, mantendo", old); falhas += 1; continue
+        q = "keys?key_id=eq." + urllib.parse.quote(old)
+        db("PATCH", q, {"status": "revoked", "revoke_reason": "daily", "revoked_at": datetime.datetime.now(datetime.timezone.utc).isoformat()})
+        db("POST", "keys", {"key_id": new_id, "company_id": k["company_id"], "pub": e2ee.pub_text(pub).strip()})
+        db("PATCH", q, {"replaced_by": new_id})
+        print("regenerada:", old, "->", new_id)
+    if falhas: sys.exit(f"{falhas} empresa(s) não aceitaram a chave nova")
+
 def exposta(key_id):  # shortcut: só varre o GitHub público; para outras fontes, dispare rotate manualmente
     q = urllib.parse.quote(f'"E2EE-PRIV-{key_id}"')
     r = http("GET", "https://api.github.com/search/code?q=" + q,
@@ -82,4 +96,4 @@ def scan():
 
 if __name__ == "__main__":
     a = sys.argv[1:]
-    {"create": lambda: create(*a[1:4]), "rotate": lambda: rotate(a[1]), "scan": scan}.get(a[0], lambda: print(__doc__))()
+    {"create": lambda: create(*a[1:4]), "rotate": lambda: rotate(a[1]), "scan": scan, "daily": daily}.get(a[0], lambda: print(__doc__))()

@@ -39,6 +39,7 @@ DEV = lambda: E("DEVICE_ID", "render-producao")
 def pronto():  # a produção também é um portador da chave: registra o uso e recusa se estiver banida/revogada
     if not estado["priv"]: raise PermissionError("nenhuma chave carregada: o banco ainda não entregou")
     st = rpc("use_key", p_key_id=estado["key_id"], p_device=DEV())
+    if st == "regenerated": raise PermissionError("chave regenerada: aguardando a entrega da chave nova")
     if st != "ok": raise PermissionError("chave recusada pelo registro: " + str(st))
     return estado["priv"]
 

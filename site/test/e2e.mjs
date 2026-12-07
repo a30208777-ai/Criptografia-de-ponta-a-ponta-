@@ -45,6 +45,15 @@ const newPage = async () => { const p = await (await browser.newContext()).newPa
   assert.equal(okSig, "ok"); assert.ok(!JSON.stringify(body).includes(keyText.split("\n")[1]), "a privada não pode ser enviada");
   ok("chave pública: aviso, cancelar não envia nada, ok envia só a assinatura (válida)");
 }
+{ // 1d) rotação diária: o site mostra o aviso (sem redirecionamento de exposição) e esquece a identidade local
+  const p = await newPage();
+  await p.addInitScript(() => localStorage.getItem("e2ee_id") || localStorage.setItem("e2ee_id", JSON.stringify({ keyId: "3a9552f53221d00fa45c109337e52012", email: "a@b.co", rand: "001" })));
+  await p.route("**/rest/v1/rpc/key_status", (r) => r.fulfill({ json: [{ key_id: OLD, status: "regenerated", replaced_by: NEW }] }));
+  await p.goto(base); await p.waitForFunction(() => document.getElementById("estado").textContent.includes("foi regenerada"));
+  const t = await p.textContent("#estado"); assert.ok(t.includes("saia do app e entre de novo") && t.includes("Assinatura: one mapas officeal"));
+  assert.equal(new URL(p.url()).search, ""); assert.equal(await p.evaluate(() => localStorage.getItem("e2ee_id")), null);
+  ok("chave regenerada: aviso com assinatura, sem ban e sem redirecionamento");
+}
 { // 2) redirecionamento quando a chave foi exposta (resposta simulada)
   const p = await newPage();
   await p.addInitScript(() => localStorage.getItem("e2ee_id") || localStorage.setItem("e2ee_id", JSON.stringify({ keyId: "3a9552f53221d00fa45c109337e52012", email: "onemapasofficeal@gmail.com", rand: "093" })));

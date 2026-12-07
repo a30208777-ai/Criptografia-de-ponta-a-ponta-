@@ -9,6 +9,7 @@ import e2ee
 
 CFG = os.path.expanduser("~/.e2ee.json")
 # Servidor não vê o MAC por HTTP: manda só o hash dele como id do dispositivo.
+AVISO = "chave e2ee (ponta a ponta) foi regenerada, saia do app e entre de novo\nAssinatura: one mapas officeal"
 DEV = hashlib.sha256(b"e2ee-mac:" + uuid.getnode().to_bytes(6, "big")).hexdigest()
 
 def rpc(cfg, fn, **args):
@@ -20,6 +21,7 @@ def meu(cfg):
     priv = e2ee.priv_parse(open(cfg["key"]).read())
     kid = e2ee.key_id(e2ee.load(priv)[4])
     st = rpc(cfg, "use_key", p_key_id=kid, p_device=DEV)
+    if st == "regenerated": sys.exit(AVISO)
     if st != "ok": sys.exit("este IP/dispositivo foi banido do e2ee" if st == "banned" else "esta chave já tem o limite de 2 portadores")
     return priv
 

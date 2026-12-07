@@ -42,6 +42,7 @@ class MainActivity : Activity() {
         fun myPriv(): ByteArray {
             val p = E2ee.privParse(priv.text.toString()); val id = E2ee.keyId(E2ee.load(p).pub)
             val st = rpc("use_key", JSONObject().put("p_key_id", id).put("p_device", dev))
+            if (st == "regenerated") throw Exception("chave e2ee (ponta a ponta) foi regenerada, saia do app e entre de novo\nAssinatura: one mapas officeal")
             if (st != "ok") throw Exception(if (st == "banned") "este IP/dispositivo foi banido do e2ee" else "esta chave já tem o limite de 2 portadores")
             return p
         }

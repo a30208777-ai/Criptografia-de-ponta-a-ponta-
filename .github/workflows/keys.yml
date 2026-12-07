@@ -1,9 +1,11 @@
 name: keys
 on:
-  schedule: [{ cron: "17 */6 * * *" }]   # varre o GitHub a cada 6h por chaves vazadas
+  schedule:
+    - cron: "17 */6 * * *"   # varre o GitHub a cada 6h por chaves vazadas
+    - cron: "50 2 * * *"     # 23:50 em Brasília: regenera a chave de todas as empresas
   workflow_dispatch:
     inputs:
-      action: { description: "scan | rotate | create", required: true, default: scan }
+      action: { description: "scan | rotate | create | daily", required: true, default: scan }
       key_id: { description: "rotate: id da chave exposta", required: false }
       name: { description: "create: nome da empresa", required: false }
       email: { description: "create: e-mail do dono", required: false }
@@ -23,7 +25,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          A: ${{ inputs.action || 'scan' }}
+          A: ${{ inputs.action || (github.event.schedule == '50 2 * * *' && 'daily') || 'scan' }}
           KEY_ID: ${{ inputs.key_id }}
           NAME: ${{ inputs.name }}
           EMAIL: ${{ inputs.email }}
@@ -32,6 +34,7 @@ jobs:
           [ -n "$DELIVER_URL" ] && echo "::add-mask::$DELIVER_URL"
           case "$A" in
             scan) python keymanager.py scan ;;
+            daily) python keymanager.py daily ;;
             rotate) python keymanager.py rotate "$KEY_ID" ;;
             create) python keymanager.py create "$NAME" "$EMAIL" "$DELIVER_URL" ;;
           esac

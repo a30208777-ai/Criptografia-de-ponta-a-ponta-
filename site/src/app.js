@@ -31,6 +31,10 @@ async function check(me) {
   const rows = await rpc("key_status", { p_key_id: me.keyId, p_device: device() });
   const s = rows[0];
   if (!s) return say("estado", "Chave não encontrada no registro (ou este dispositivo foi banido).");
+  if (s.status === "regenerated") {  // rotação diária: avisa e limpa a identidade local para entrar de novo com o arquivo da chave nova
+    localStorage.removeItem("e2ee_id");
+    return say("estado", "chave e2ee (ponta a ponta) foi regenerada, saia do app e entre de novo\nAssinatura: one mapas officeal");
+  }
   if (s.status === "revoked" && s.replaced_by) return redirectExposed(me, s.replaced_by);
   if (s.status === "revoked") return say("estado", "Esta chave foi revogada e ainda não há chave nova. Crie uma nova abaixo.");
   say("estado", `Chave ativa: ${s.key_id}`);
