@@ -32,3 +32,5 @@ Requer `cryptography>=47` (ML-KEM/ML-DSA). Testes: `python e2ee.py test; python 
 - Limite: o e-mail digitado não é verificado (qualquer pessoa pode cadastrar qualquer e-mail).
 
 - **Chave pública (site):** o botão "Chave pública" mostra o *AVISO DE 0 PROTEÇÃO*. Com **ok**, a Edge Function `make-public` (pedido assinado em Ed25519 no navegador com a chave privada, válido por 5 min) marca a chave como `public_mode`: sem limite de portadores, sem ban, tratada como comprometida (revogada), e cria uma chave nova **só privada** entregue na produção. Com **não irei continuar**, nada é enviado. Se a produção não aceitar a chave nova, nada muda.
+
+- `producao/`: serviço de exemplo no Render que faz o papel da **produção de uma empresa**. Recebe a chave que o banco gera em `POST /e2ee/<DELIVERY_SECRET>` (essa é a URL cadastrada no site), valida que a privada bate com o `key_id` e passa a cifrar/decifrar (`/enc`, `/dec`, protegidos por `x-admin-key`) como um dos 2 portadores da chave. Para a chave sobreviver a reinícios do plano free, defina `RENDER_API_KEY` e `RENDER_SERVICE_ID` (ela é guardada nas env vars do próprio serviço). Teste: `python3 producao/test_app.py`.
