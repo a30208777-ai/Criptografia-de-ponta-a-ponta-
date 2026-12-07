@@ -20,3 +20,11 @@ Requer `cryptography>=47` (ML-KEM/ML-DSA). Testes: `python e2ee.py test; python 
 - Autenticação: header `x-render-secret` = secret `RENDER_SECRET` (mesmo valor no Supabase e no Render). Sem o secret a função responde 401.
 - No Render: `GITHUB_TOKEN` (PAT sem escopos), `FUNCTION_URL`, `RENDER_SECRET`, `OWN_REPO`. O plano free dorme após 15 min sem tráfego: chame `POST /scan` a cada 5 min de fora (ex.: cron-job.org) para manter a vigilância.
 - Limite: só varre a busca de código do GitHub (branch padrão de repositórios públicos).
+
+## Site (GitHub Pages)
+- `site/`: o usuário cria a chave **no navegador** (a privada nunca é enviada; só a pública vai para o registro via `register_company`, com limite de 5 cadastros/hora por IP).
+- Ao entrar (com o arquivo `.key` lido localmente), o site consulta `key_status`. Se a chave foi exposta e substituída, redireciona para
+  `?error=chaveex&chave=<id antigo>&chave-b=<id novo>&container=yaerrasdeletefgucomquifubaom&iduser=<3 dígitos aleatórios><e-mail>`.
+  `chave` e `chave-b` são os **identificadores** (key_id) das chaves, nunca chaves privadas.
+- Build: `cd site && npm ci && npm run build`. Teste: `node test/e2e.mjs` (Chromium + Supabase real).
+- Limite: o e-mail digitado não é verificado (qualquer pessoa pode cadastrar qualquer e-mail).

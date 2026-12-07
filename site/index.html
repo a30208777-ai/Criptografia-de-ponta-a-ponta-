@@ -3,38 +3,70 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>E2EE — Aviso de segurança</title>
+<meta name="referrer" content="no-referrer">
+<title>E2EE — Sua chave</title>
 <style>
   body { margin: 0; font: 17px/1.6 system-ui, sans-serif; background: #0d1117; color: #e6edf3; }
   main { max-width: 42rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
   h1 { font-size: 1.6rem; margin-top: 0; } h2 { font-size: 1.15rem; margin-top: 2rem; }
-  code { background: #161b22; padding: .1em .35em; border-radius: 4px; font-size: .92em; }
-  .aviso { border-left: 4px solid #d29922; background: #161b22; padding: .75rem 1rem; margin-top: 2rem; }
-  a { color: #58a6ff; }
+  label { display: block; margin-top: 1rem; } input, textarea { width: 100%; box-sizing: border-box; padding: .6rem; font: inherit; background: #161b22; color: inherit; border: 1px solid #30363d; border-radius: 6px; }
+  button, .btn { margin-top: 1rem; padding: .65rem 1.1rem; font: inherit; background: #238636; color: #fff; border: 0; border-radius: 6px; cursor: pointer; text-decoration: none; display: inline-block; }
+  code { background: #161b22; padding: .1em .35em; border-radius: 4px; word-break: break-all; }
+  .aviso { border-left: 4px solid #d29922; background: #161b22; padding: .75rem 1rem; margin-top: 1.5rem; }
+  .erro { border-left-color: #f85149; } [hidden] { display: none; } #estado, .msg { min-height: 1.5em; color: #8b949e; }
 </style>
 </head>
 <body>
 <main>
-  <h1>E2EE — Aviso de segurança</h1>
-  <p>Se você recebeu um e-mail do <strong>assistente de segurança da e2ee</strong>, a chave da sua empresa foi encontrada exposta na internet. Esta página explica o que já foi feito e o que falta fazer.</p>
+  <section id="carregando"><p>Carregando…</p></section>
 
-  <h2>O que já foi feito</h2>
-  <ul>
-    <li>A chave antiga foi <strong>revogada</strong>: ela não cifra, não decifra e não assina mais nada.</li>
-    <li>Uma <strong>chave nova</strong> foi criada e enviada para a sua produção, no endereço de entrega cadastrado para a sua empresa.</li>
-    <li>Todo IP que tentar usar a chave antiga será <strong>banido</strong> do e2ee.</li>
-  </ul>
+  <section id="inicio" hidden>
+    <h1>E2EE — Sua chave</h1>
+    <p id="estado"></p>
+    <h2>Criar minha chave</h2>
+    <p>A chave é criada <strong>aqui no seu navegador</strong>. A parte privada nunca é enviada: só a pública vai para o registro.</p>
+    <form id="s-form">
+      <label>Nome da empresa <input id="s-nome" required minlength="2" maxlength="64" pattern="[A-Za-z0-9 _.\-]+" autocomplete="organization"></label>
+      <label>E-mail do dono <input id="s-email" type="email" required autocomplete="email"></label>
+      <label>URL HTTPS da sua produção (recebe a chave nova se a atual for exposta)
+        <input id="s-url" type="url" required pattern="https://.*" placeholder="https://producao.suaempresa.com/e2ee"></label>
+      <button type="submit">Criar chave</button>
+      <p class="msg" id="s-msg" role="status"></p>
+    </form>
+    <h2>Já tenho uma chave</h2>
+    <form id="l-form">
+      <label>E-mail do dono <input id="l-email" type="email" required autocomplete="email"></label>
+      <label>Arquivo da chave (.key) — lido só no seu navegador <input id="l-file" type="file" required></label>
+      <button type="submit">Entrar</button>
+      <p class="msg" id="l-msg" role="status"></p>
+    </form>
+  </section>
 
-  <h2>O que você precisa fazer</h2>
-  <ol>
-    <li>Confirme que a sua produção recebeu a chave nova. Se a entrega falhou, o e-mail avisa.</li>
-    <li>Atualize os seus clientes e aplicativos para usar a chave nova (<code>e2ee-conect.py setup</code>).</li>
-    <li>Apague a chave antiga de onde ela vazou, inclusive do histórico do repositório, se for o caso.</li>
-  </ol>
+  <section id="criada" hidden>
+    <h1>Chave criada</h1>
+    <p>Identificador da chave: <code id="r-id"></code></p>
+    <div class="aviso"><strong>Guarde agora.</strong> A chave privada e o token abaixo <strong>não são mostrados de novo</strong> e nunca saem deste navegador.</div>
+    <label>Chave privada <textarea id="r-key" rows="4" readonly></textarea></label>
+    <a class="btn" id="r-dl" href="#">Baixar o arquivo da chave</a>
+    <p>Token da empresa (para o cliente <code>e2ee-conect.py</code>): <code id="r-token"></code></p>
+  </section>
 
-  <div class="aviso">
-    <strong>Atenção:</strong> a e2ee <strong>nunca</strong> pede a sua chave privada por e-mail nem neste site. Se alguém pedir, é golpe. Não responda ao e-mail de aviso: a caixa não é monitorada.
-  </div>
+  <section id="erro" hidden>
+    <h1>Sua chave foi exposta</h1>
+    <div class="aviso erro">A chave <code id="e-velha"></code> foi encontrada exposta na internet e foi <strong>revogada</strong>. Todo IP que usar essa chave antiga será banido do e2ee.</div>
+    <p>A chave nova é <code id="e-nova"></code>. Ela foi enviada para a sua produção, no endereço cadastrado.</p>
+    <p>Usuário: <code id="e-user"></code></p>
+    <ol>
+      <li>Confirme que a sua produção recebeu a chave nova.</li>
+      <li>Atualize os seus clientes e aplicativos para usá-la.</li>
+      <li>Apague a chave antiga de onde ela vazou.</li>
+    </ol>
+    <button id="e-ok">Já atualizei: usar a chave nova</button>
+    <p class="aviso">A e2ee <strong>nunca</strong> pede a sua chave privada por e-mail nem neste site além do envio do arquivo no seu navegador.</p>
+  </section>
+
+  <section id="invalido" hidden><h1>Link inválido</h1><p>Este endereço de aviso não está completo ou foi alterado.</p></section>
 </main>
+<script type="module" src="app.js"></script>
 </body>
 </html>
