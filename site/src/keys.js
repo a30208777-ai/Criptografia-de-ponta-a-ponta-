@@ -25,3 +25,9 @@ export async function fromPrivText(text) {  // devolve o key_id; confere que a p
   if ((await derive(unb64(body))).keyId !== m[1]) throw new Error("a chave privada não confere com o identificador do arquivo");
   return m[1];
 }
+
+// prova de posse da chave privada para ativar o modo público: assina "e2ee-public:<id>:<ts>" com a Ed25519 (a privada não sai do navegador)
+export async function signPublic(text) {
+  const keyId = await fromPrivText(text), priv = unb64(text.trim().split(/\s+/)[1]), ts = Date.now();
+  return { key_id: keyId, ts, sig: b64(ed25519.sign(new TextEncoder().encode(`e2ee-public:${keyId}:${ts}`), priv.subarray(96, 128))) };
+}

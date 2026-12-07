@@ -30,3 +30,5 @@ Requer `cryptography>=47` (ML-KEM/ML-DSA). Testes: `python e2ee.py test; python 
   `chave` e `chave-b` são os **identificadores** (key_id) das chaves, nunca chaves privadas.
 - Build: `cd site && npm ci && npm run build`. Teste: `node test/e2e.mjs` (Chromium + Supabase real).
 - Limite: o e-mail digitado não é verificado (qualquer pessoa pode cadastrar qualquer e-mail).
+
+- **Chave pública (site):** o botão "Chave pública" mostra o *AVISO DE 0 PROTEÇÃO*. Com **ok**, a Edge Function `make-public` (pedido assinado em Ed25519 no navegador com a chave privada, válido por 5 min) marca a chave como `public_mode`: sem limite de portadores, sem ban, tratada como comprometida (revogada), e cria uma chave nova **só privada** entregue na produção. Com **não irei continuar**, nada é enviado. Se a produção não aceitar a chave nova, nada muda.

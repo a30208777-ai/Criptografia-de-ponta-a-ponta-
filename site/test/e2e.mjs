@@ -1,6 +1,6 @@
 // Teste do site no Chromium. Uso: npm run build && node test/e2e.mjs   
 import { createRequire } from "node:module"; const { chromium } = createRequire("/opt/node22/lib/node_modules/")("playwright");  // playwright global do ambiente
-import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import assert from "node:assert/strict";
+import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import assert from "node:assert/strict"; import { execFileSync } from "node:child_process";
 const root = path.resolve(import.meta.dirname, "../_site"), repo = path.resolve(import.meta.dirname, "../..");
 const srv = http.createServer((q, r) => { const f = path.join(root, q.url.split("?")[0] === "/" ? "index.html" : q.url.split("?")[0]);
   fs.readFile(f, (e, d) => { if (e) { r.writeHead(404).end(); } else { r.writeHead(200, { "content-type": f.endsWith(".js") ? "text/javascript" : "text/html" }).end(d); } }); }).listen(0);
@@ -28,6 +28,22 @@ const newPage = async () => { const p = await (await browser.newContext()).newPa
   await p.goto(base); await p.fill("#s-nome", "Acme Teste"); await p.fill("#s-email", "dono@gmail.com"); await p.fill("#s-url", "https://producao.acme.com/e2ee");
   await p.click("#s-form button"); await p.waitForFunction(() => document.getElementById("s-msg").textContent.includes("não aceitou"));
   assert.equal(await p.locator("#criada:not([hidden])").count(), 0); ok("falha na entrega não cria conta");
+}
+{ // 1c) chave pública: aviso com ok / não irei continuar; só com ok vai a assinatura (Ed25519, conferida pelo Python)
+  const repo = path.resolve(import.meta.dirname, "../..");
+  const [txt, pubb64] = execFileSync("python3", ["-c", "import e2ee,base64;p,q=e2ee.gen();print(e2ee.priv_text(p,q).replace(chr(10),'|'));print(base64.b64encode(e2ee.load(p)[4]).decode())"], { cwd: repo }).toString().trim().split("\n");
+  const keyText = txt.replaceAll("|", "\n"), tmp = path.join(repo, "segredos-teste"); fs.mkdirSync(tmp, { recursive: true }); const kf = path.join(tmp, "e2e.key"); fs.writeFileSync(kf, keyText);
+  const p = await newPage(); let sent = 0, body;
+  await p.route("**/rest/v1/rpc/key_status", (r) => r.fulfill({ json: [] }));
+  await p.route("**/functions/v1/make-public", (r) => { sent++; body = r.request().postDataJSON(); r.fulfill({ json: { key_id: body.key_id, nova_chave: NEW, modo: "publica" } }); });
+  await p.goto(base); await p.setInputFiles("#p-file", kf); await p.click("#p-btn"); await p.waitForSelector("#aviso0:not([hidden])");
+  assert.ok((await p.textContent("#aviso0")).includes("AVISO DE 0 PROTEÇÃO")); assert.equal(sent, 0);
+  await p.click("#a-no"); await p.waitForSelector("#inicio:not([hidden])"); assert.equal(sent, 0);
+  await p.click("#p-btn"); await p.click("#a-ok"); await p.waitForSelector("#publica:not([hidden])");
+  assert.equal(sent, 1); assert.equal(await p.textContent("#pub-nova"), NEW);
+  const okSig = execFileSync("python3", ["-c", "import sys,json,base64,e2ee;from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey as K;d=json.loads(sys.stdin.read());pub=base64.b64decode(sys.argv[1]);K.from_public_bytes(pub[1600:1632]).verify(base64.b64decode(d['sig']),f\"e2ee-public:{d['key_id']}:{d['ts']}\".encode());print('ok')", pubb64], { cwd: repo, input: JSON.stringify(body) }).toString().trim();
+  assert.equal(okSig, "ok"); assert.ok(!JSON.stringify(body).includes(keyText.split("\n")[1]), "a privada não pode ser enviada");
+  ok("chave pública: aviso, cancelar não envia nada, ok envia só a assinatura (válida)");
 }
 { // 2) redirecionamento quando a chave foi exposta (resposta simulada)
   const p = await newPage();

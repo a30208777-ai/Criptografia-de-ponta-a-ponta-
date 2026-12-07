@@ -1,4 +1,4 @@
-import { fromPrivText } from "./keys.js";
+import { fromPrivText, signPublic } from "./keys.js";
 
 const SUPABASE_URL = "https://mmpvktpvtekjqbdmupwg.supabase.co";
 const ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1tcHZrdHB2dGVranFiZG11cHdnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1OTAwMDksImV4cCI6MjExMjE2NjAwOX0.W2b_7YIlAdLQp8gnWquYR7YgRllPCy5clIAFg-Ni6h4";  // chave pública (anon)
@@ -70,10 +70,29 @@ async function entrar(ev) {
   } catch (e) { say("l-msg", e.message); }
 }
 
+let pendente = null;  // texto da chave privada lido para o modo público (só em memória)
+async function pedirPublica() {
+  say("p-msg", "");
+  try {
+    const f = $("p-file").files[0]; if (!f) throw new Error("escolha o arquivo da chave");
+    const text = await f.text(); await fromPrivText(text); pendente = text; show("aviso0");
+  } catch (e) { say("p-msg", e.message); }
+}
+async function confirmarPublica() {
+  say("a-msg", "Ativando…");
+  try {
+    const body = await signPublic(pendente), r = await fetch(`${SUPABASE_URL}/functions/v1/make-public`, { method: "POST", headers: { apikey: ANON, Authorization: "Bearer " + ANON, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.erro ?? `erro ${r.status}`);
+    pendente = null; $("pub-velha").textContent = j.key_id; $("pub-nova").textContent = j.nova_chave; show("publica");
+  } catch (e) { say("a-msg", "Não foi possível ativar: " + e.message); }
+}
+
 async function boot() {
   const q = new URLSearchParams(location.search);
   if (q.get("error") === "chaveex") return errorView(q);
   show("inicio"); $("s-form").onsubmit = signup; $("l-form").onsubmit = entrar;
+  $("p-btn").onclick = pedirPublica; $("a-ok").onclick = confirmarPublica;
+  $("a-no").onclick = () => { pendente = null; say("a-msg", ""); show("inicio"); };
   const me = load();
   if (me) try { await check(me); } catch (e) { say("estado", "Não consegui consultar o registro: " + e.message); }
 }

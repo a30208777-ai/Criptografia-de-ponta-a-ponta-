@@ -33,6 +33,11 @@
       <button type="submit">Criar chave</button>
       <p class="msg" id="s-msg" role="status"></p>
     </form>
+    <h2>Chave pública</h2>
+    <p>Uma chave <strong>pública</strong> não tem limite de portadores. Escolha o arquivo da chave que deixará de ter limite.</p>
+    <label>Arquivo da chave (.key) — lido só no seu navegador <input id="p-file" type="file"></label>
+    <button type="button" id="p-btn">Chave pública</button>
+    <p class="msg" id="p-msg" role="status"></p>
     <h2>Já tenho uma chave</h2>
     <form id="l-form">
       <label>E-mail do dono <input id="l-email" type="email" required autocomplete="email"></label>
@@ -47,6 +52,19 @@
     <p>Identificador da chave: <code id="r-id"></code></p>
     <div class="aviso">A chave privada e o token da empresa foram enviados para <code id="r-url"></code>. Guarde-os lá, num cofre de segredos. Este site <strong>nunca</strong> mostra a chave privada.</div>
     <div class="aviso erro">Uma terceira pessoa que tentar usar a chave recebe uma chave falsa (<code>e…RR…o…r…</code>). Quem usar essa chave falsa é banido (IP e dispositivo).</div>
+  </section>
+
+  <section id="aviso0" hidden>
+    <h1>AVISO DE 0 PROTEÇÃO</h1>
+    <div class="aviso erro">Ao ativar <strong>chave pública</strong>, esta chave está <strong>comprometida</strong>: qualquer pessoa poderá usá-la, sem limite de portadores e sem proteção. Tem certeza? Iremos liberar a criação de uma chave nova, mas <strong>somente como privada</strong> (enviada para a sua produção).</div>
+    <button id="a-ok" type="button">ok</button> <button id="a-no" type="button" style="background:#30363d">não irei continuar</button>
+    <p class="msg" id="a-msg" role="status"></p>
+  </section>
+
+  <section id="publica" hidden>
+    <h1>Chave pública ativada</h1>
+    <p>A chave <code id="pub-velha"></code> agora é pública (sem limite e sem proteção).</p>
+    <p>Uma chave nova, <strong>somente privada</strong>, foi criada e enviada para a sua produção: <code id="pub-nova"></code>.</p>
   </section>
 
   <section id="erro" hidden>
