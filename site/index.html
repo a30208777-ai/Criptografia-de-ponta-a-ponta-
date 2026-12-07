@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E2EE — Aviso de segurança</title>
+<style>
+  body { margin: 0; font: 17px/1.6 system-ui, sans-serif; background: #0d1117; color: #e6edf3; }
+  main { max-width: 42rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+  h1 { font-size: 1.6rem; margin-top: 0; } h2 { font-size: 1.15rem; margin-top: 2rem; }
+  code { background: #161b22; padding: .1em .35em; border-radius: 4px; font-size: .92em; }
+  .aviso { border-left: 4px solid #d29922; background: #161b22; padding: .75rem 1rem; margin-top: 2rem; }
+  a { color: #58a6ff; }
+</style>
+</head>
+<body>
+<main>
+  <h1>E2EE — Aviso de segurança</h1>
+  <p>Se você recebeu um e-mail do <strong>assistente de segurança da e2ee</strong>, a chave da sua empresa foi encontrada exposta na internet. Esta página explica o que já foi feito e o que falta fazer.</p>
+
+  <h2>O que já foi feito</h2>
+  <ul>
+    <li>A chave antiga foi <strong>revogada</strong>: ela não cifra, não decifra e não assina mais nada.</li>
+    <li>Uma <strong>chave nova</strong> foi criada e enviada para a sua produção, no endereço de entrega cadastrado para a sua empresa.</li>
+    <li>Todo IP que tentar usar a chave antiga será <strong>banido</strong> do e2ee.</li>
+  </ul>
+
+  <h2>O que você precisa fazer</h2>
+  <ol>
+    <li>Confirme que a sua produção recebeu a chave nova. Se a entrega falhou, o e-mail avisa.</li>
+    <li>Atualize os seus clientes e aplicativos para usar a chave nova (<code>e2ee-conect.py setup</code>).</li>
+    <li>Apague a chave antiga de onde ela vazou, inclusive do histórico do repositório, se for o caso.</li>
+  </ol>
+
+  <div class="aviso">
+    <strong>Atenção:</strong> a e2ee <strong>nunca</strong> pede a sua chave privada por e-mail nem neste site. Se alguém pedir, é golpe. Não responda ao e-mail de aviso: a caixa não é monitorada.
+  </div>
+</main>
+</body>
+</html>
