@@ -11,8 +11,8 @@ class T(unittest.TestCase):
         with mock.patch.object(km, "db", fake_db), mock.patch.object(km, "mail", lambda *a: sent.append(a)), mock.patch.object(km, "conf", lambda k: "https://site"), \
              mock.patch.object(km, "deliver", lambda u, p: sent.append(("dlv", u, p)) or True):
             km.rotate("old1")
-        self.assertEqual([c[0] for c in calls], ["GET", "PATCH", "POST"])
-        self.assertEqual(calls[1][2]["status"], "revoked")
+        self.assertEqual([c[0] for c in calls], ["GET", "PATCH", "POST", "PATCH"])
+        self.assertEqual(calls[1][2]["status"], "revoked"); self.assertEqual(calls[3][2]["replaced_by"], calls[2][2]["key_id"])
         dlv = next(s for s in sent if s[0] == "dlv")
         priv = e2ee.priv_parse(dlv[2]["private_key"]); pub = e2ee.load(priv)[4]
         self.assertEqual(dlv[2]["key_id"], e2ee.key_id(pub)); self.assertEqual(calls[2][2]["key_id"], dlv[2]["key_id"])

@@ -53,6 +53,7 @@ def rotate(old_id):
     c = k[0]["companies"]
     db("PATCH", "keys?key_id=eq." + urllib.parse.quote(old_id), {"status": "revoked", "revoked_at": datetime.datetime.now(datetime.timezone.utc).isoformat()})
     new_id, payload = new_key(k[0]["company_id"])
+    db("PATCH", "keys?key_id=eq." + urllib.parse.quote(old_id), {"replaced_by": new_id})  # o site usa isto no redirecionamento
     ok = deliver(c["deliver_url"], payload)
     site = conf("site_url")
     entrega = ("Uma nova chave foi criada e enviada para a sua produção." if ok else
