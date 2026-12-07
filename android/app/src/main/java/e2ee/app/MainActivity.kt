@@ -14,6 +14,8 @@ import kotlin.concurrent.thread
 
 /** Cliente do e2ee-conect.py para Android: mesmas chamadas RPC no Supabase, mesmo formato de bytes. */
 class MainActivity : Activity() {
+    // MAC não é acessível no Android moderno nem chega ao servidor por HTTP: id aleatório do aparelho.
+    private val dev by lazy { prefs.getString("dev", null) ?: java.util.UUID.randomUUID().toString().replace("-", "").also { prefs.edit().putString("dev", it).apply() } }
     private val prefs by lazy { getSharedPreferences("cfg", MODE_PRIVATE) }  // shortcut: chave privada em prefs privadas do app; use Keystore para endurecer
     private fun field(hint: String, key: String, multi: Boolean = false) = EditText(this).apply {
         setHint(hint); setText(prefs.getString(key, "")); if (multi) { inputType = InputType.TYPE_TEXT_FLAG_MULTI_LINE; minLines = 3 } else setSingleLine()
@@ -39,12 +41,13 @@ class MainActivity : Activity() {
         fun work(f: () -> String) { save(); out.text = "..."; thread { val r = try { f() } catch (e: Exception) { "erro: ${e.message}" }; runOnUiThread { out.text = r } } }
         fun myPriv(): ByteArray {
             val p = E2ee.privParse(priv.text.toString()); val id = E2ee.keyId(E2ee.load(p).pub)
-            if (rpc("use_key", JSONObject().put("p_key_id", id)) != "ok") throw Exception("chave revogada: este IP foi banido do e2ee")
+            val st = rpc("use_key", JSONObject().put("p_key_id", id).put("p_device", dev))
+            if (st != "ok") throw Exception(if (st == "banned") "este IP/dispositivo foi banido do e2ee" else "esta chave já tem o limite de 2 portadores")
             return p
         }
 
         val enc = Button(this).apply { text = "Cifrar e assinar"; setOnClickListener { work {
-            val p = myPriv(); val r = rpc("get_pub", JSONObject().put("p_token", tok.text).put("p_company", dest.text)) as JSONArray
+            val p = myPriv(); val r = rpc("get_pub", JSONObject().put("p_token", tok.text).put("p_company", dest.text).put("p_device", dev)) as JSONArray
             if (r.length() == 0) throw Exception("empresa sem chave ativa")
             val pub = Base64.getDecoder().decode(r.getJSONObject(0).getString("pub"))
             Base64.getEncoder().encodeToString(E2ee.encrypt(inp.text.toString().toByteArray(), pub, p))
@@ -52,7 +55,7 @@ class MainActivity : Activity() {
         val dec = Button(this).apply { text = "Decifrar e verificar"; setOnClickListener { work {
             val p = myPriv()
             val (sid, msg) = E2ee.decrypt(Base64.getDecoder().decode(inp.text.toString().trim()), p) { id ->
-                val r = rpc("lookup_key", JSONObject().put("p_token", tok.text).put("p_key_id", id)) as JSONArray
+                val r = rpc("lookup_key", JSONObject().put("p_token", tok.text).put("p_key_id", id).put("p_device", dev)) as JSONArray
                 if (r.length() > 0 && r.getJSONObject(0).getString("status") == "active") Base64.getDecoder().decode(r.getJSONObject(0).getString("pub")) else null
             }
             "assinado por $sid\n" + String(msg)

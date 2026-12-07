@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>E2EE — Sua chave</title>
+<style>
+  body { margin: 0; font: 17px/1.6 system-ui, sans-serif; background: #0d1117; color: #e6edf3; }
+  main { max-width: 42rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+  h1 { font-size: 1.6rem; margin-top: 0; } h2 { font-size: 1.15rem; margin-top: 2rem; }
+  label { display: block; margin-top: 1rem; } input, textarea { width: 100%; box-sizing: border-box; padding: .6rem; font: inherit; background: #161b22; color: inherit; border: 1px solid #30363d; border-radius: 6px; }
+  button, .btn { margin-top: 1rem; padding: .65rem 1.1rem; font: inherit; background: #238636; color: #fff; border: 0; border-radius: 6px; cursor: pointer; text-decoration: none; display: inline-block; }
+  code { background: #161b22; padding: .1em .35em; border-radius: 4px; word-break: break-all; }
+  .aviso { border-left: 4px solid #d29922; background: #161b22; padding: .75rem 1rem; margin-top: 1.5rem; }
+  .erro { border-left-color: #f85149; } [hidden] { display: none; } #estado, .msg { min-height: 1.5em; color: #8b949e; }
+</style>
+</head>
+<body>
+<main>
+  <section id="carregando"><p>Carregando…</p></section>
+
+  <section id="inicio" hidden>
+    <h1>E2EE — Sua chave</h1>
+    <p id="estado"></p>
+    <h2>Criar minha chave</h2>
+    <p>O banco de dados gera a chave e a <strong>envia direto para a sua produção</strong> (a URL abaixo). A parte privada não passa por este site e não fica guardada no banco: só a pública é registrada. Cada chave aceita só <strong>2 portadores</strong>: o dono e o site da empresa.</p>
+    <form id="s-form">
+      <label>Nome da empresa <input id="s-nome" required minlength="2" maxlength="64" pattern="[A-Za-z0-9 _.\-]+" autocomplete="organization"></label>
+      <label>E-mail do dono <input id="s-email" type="email" required autocomplete="email"></label>
+      <label>URL HTTPS da sua produção (recebe a chave nova se a atual for exposta)
+        <input id="s-url" type="url" required pattern="https://.*" placeholder="https://producao.suaempresa.com/e2ee"></label>
+      <button type="submit">Criar chave</button>
+      <p class="msg" id="s-msg" role="status"></p>
+    </form>
+    <h2>Chave pública</h2>
+    <p>Uma chave <strong>pública</strong> não tem limite de portadores. Escolha o arquivo da chave que deixará de ter limite.</p>
+    <label>Arquivo da chave (.key) — lido só no seu navegador <input id="p-file" type="file"></label>
+    <button type="button" id="p-btn">Chave pública</button>
+    <p class="msg" id="p-msg" role="status"></p>
+    <h2>Já tenho uma chave</h2>
+    <form id="l-form">
+      <label>E-mail do dono <input id="l-email" type="email" required autocomplete="email"></label>
+      <label>Arquivo da chave (.key) — lido só no seu navegador <input id="l-file" type="file" required></label>
+      <button type="submit">Entrar</button>
+      <p class="msg" id="l-msg" role="status"></p>
+    </form>
+  </section>
+
+  <section id="criada" hidden>
+    <h1>Chave criada</h1>
+    <p>Identificador da chave: <code id="r-id"></code></p>
+    <div class="aviso">A chave privada e o token da empresa foram enviados para <code id="r-url"></code>. Guarde-os lá, num cofre de segredos. Este site <strong>nunca</strong> mostra a chave privada.</div>
+    <div class="aviso erro">Uma terceira pessoa que tentar usar a chave recebe uma chave falsa (<code>e…RR…o…r…</code>). Quem usar essa chave falsa é banido (IP e dispositivo).</div>
+  </section>
+
+  <section id="aviso0" hidden>
+    <h1>AVISO DE 0 PROTEÇÃO</h1>
+    <div class="aviso erro">Ao ativar <strong>chave pública</strong>, esta chave está <strong>comprometida</strong>: qualquer pessoa poderá usá-la, sem limite de portadores e sem proteção. Tem certeza? Iremos liberar a criação de uma chave nova, mas <strong>somente como privada</strong> (enviada para a sua produção).</div>
+    <button id="a-ok" type="button">ok</button> <button id="a-no" type="button" style="background:#30363d">não irei continuar</button>
+    <p class="msg" id="a-msg" role="status"></p>
+  </section>
+
+  <section id="publica" hidden>
+    <h1>Chave pública ativada</h1>
+    <p>A chave <code id="pub-velha"></code> agora é pública (sem limite e sem proteção).</p>
+    <p>Uma chave nova, <strong>somente privada</strong>, foi criada e enviada para a sua produção: <code id="pub-nova"></code>.</p>
+  </section>
+
+  <section id="erro" hidden>
+    <h1>Sua chave foi exposta</h1>
+    <div class="aviso erro">A chave <code id="e-velha"></code> foi encontrada exposta na internet e foi <strong>revogada</strong>. Todo IP que usar essa chave antiga será banido do e2ee.</div>
+    <p>A chave nova é <code id="e-nova"></code>. Ela foi enviada para a sua produção, no endereço cadastrado.</p>
+    <p>Usuário: <code id="e-user"></code></p>
+    <ol>
+      <li>Confirme que a sua produção recebeu a chave nova.</li>
+      <li>Atualize os seus clientes e aplicativos para usá-la.</li>
+      <li>Apague a chave antiga de onde ela vazou.</li>
+    </ol>
+    <button id="e-ok">Já atualizei: usar a chave nova</button>
+    <p class="aviso">A e2ee <strong>nunca</strong> pede a sua chave privada por e-mail nem neste site além do envio do arquivo no seu navegador.</p>
+  </section>
+
+  <section id="invalido" hidden><h1>Link inválido</h1><p>Este endereço de aviso não está completo ou foi alterado.</p></section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

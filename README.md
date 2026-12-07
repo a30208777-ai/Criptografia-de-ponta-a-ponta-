@@ -20,3 +20,15 @@ Requer `cryptography>=47` (ML-KEM/ML-DSA). Testes: `python e2ee.py test; python 
 - Autenticação: header `x-render-secret` = secret `RENDER_SECRET` (mesmo valor no Supabase e no Render). Sem o secret a função responde 401.
 - No Render: `GITHUB_TOKEN` (PAT sem escopos), `FUNCTION_URL`, `RENDER_SECRET`, `OWN_REPO`. O plano free dorme após 15 min sem tráfego: chame `POST /scan` a cada 5 min de fora (ex.: cron-job.org) para manter a vigilância.
 - Limite: só varre a busca de código do GitHub (branch padrão de repositórios públicos).
+
+## Site (GitHub Pages)
+- `site/`: o cadastro chama a Edge Function `create-company`: **o banco gera a chave** e a entrega (POST, https) na produção que o usuário digitou; só então registra a pública (limite de 5 cadastros/hora por IP). A privada e o token nunca passam pelo navegador nem ficam no banco. Se a produção não responder 2xx, nada é cadastrado.
+- **Limite de 2 portadores por chave** (`supabase/migrations/honeytoken_limit.sql`): o dono e o site da empresa. Um 3º dispositivo que consulta a chave recebe uma **chave-isca** `e…RR…o…r…` (32 caracteres, pública falsa de 3584 bytes, estável por dispositivo). Quem usa a isca (`use_key`/`lookup_key`/`key_status`) é banido por **IP e dispositivo**. Uso de chave revogada também bane.
+- **Dispositivo ≠ MAC de verdade:** o servidor não enxerga o MAC por HTTP. O cliente Python manda `sha256(MAC)`; o site e o app mandam um id aleatório guardado no aparelho. Quem apaga esse id volta como "novo dispositivo" (mas o ban por IP continua).
+- Ao entrar (com o arquivo `.key` lido localmente), o site consulta `key_status`. Se a chave foi exposta e substituída, redireciona para
+  `?error=chaveex&chave=<id antigo>&chave-b=<id novo>&container=yaerrasdeletefgucomquifubaom&iduser=<3 dígitos aleatórios><e-mail>`.
+  `chave` e `chave-b` são os **identificadores** (key_id) das chaves, nunca chaves privadas.
+- Build: `cd site && npm ci && npm run build`. Teste: `node test/e2e.mjs` (Chromium + Supabase real).
+- Limite: o e-mail digitado não é verificado (qualquer pessoa pode cadastrar qualquer e-mail).
+
+- **Chave pública (site):** o botão "Chave pública" mostra o *AVISO DE 0 PROTEÇÃO*. Com **ok**, a Edge Function `make-public` (pedido assinado em Ed25519 no navegador com a chave privada, válido por 5 min) marca a chave como `public_mode`: sem limite de portadores, sem ban, tratada como comprometida (revogada), e cria uma chave nova **só privada** entregue na produção. Com **não irei continuar**, nada é enviado. Se a produção não aceitar a chave nova, nada muda.

@@ -61,6 +61,7 @@ async function rotate(oldId: string, leakedPriv: Uint8Array) {
   await db("PATCH", `keys?key_id=eq.${oldId}`, { status: "revoked", revoked_at: new Date().toISOString() });
   const priv = crypto.getRandomValues(new Uint8Array(160)), n = await derive(priv);
   await db("POST", "keys", { key_id: n.id, company_id, pub: b64(n.pub) });
+  await db("PATCH", `keys?key_id=eq.${oldId}`, { replaced_by: n.id });  // o site usa isto no redirecionamento
   let delivered = false;
   try {
     const u = new URL(c.deliver_url); if (u.protocol !== "https:") throw new Error("só https");
