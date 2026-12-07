@@ -26,6 +26,7 @@ try:
     assert call("/e2ee/segredo-entrega", {"key_id": "0" * 32, "private_key": ptxt}, adm=False)[0] == 400  # id que não bate
     assert call("/e2ee/segredo-entrega", {"key_id": kid, "private_key": ptxt, "api_token": "tok"}, adm=False)[0] == 200
     assert call("/status", adm=True, method="GET")[1]["key_id"] == kid
+    assert call("/e2ee/segredo-entrega/status", adm=False, method="GET")[1]["key_id"] == kid and call("/e2ee/outro/status", adm=False, method="GET")[0] == 404
     assert call("/enc", {"destino": "beta", "mensagem": "x"}, adm=False)[0] == 401                   # sem x-admin-key
     c, r = call("/enc", {"destino": "beta", "mensagem": "olá beta"}); assert c == 200, r
     sid, msg = e2ee.decrypt(base64.b64decode(r["cifrado"]), B, lambda i: apub if i == kid else None); assert msg == "olá beta".encode() and sid == kid

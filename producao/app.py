@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Produção de uma empresa no E2EE (Render). Faz o papel do "site da empresa": recebe a chave que o banco gera e a usa.
   POST /e2ee/<DELIVERY_SECRET>   o banco entrega {key_id, private_key, api_token}; é esta URL que se cadastra no site como produção
+  GET  /e2ee/<DELIVERY_SECRET>/status   estado no navegador (sem x-admin-key)
   GET  /status                   (x-admin-key) diz se há chave carregada
   POST /enc {"destino","mensagem"} (x-admin-key) -> {"cifrado": base64}   cifra e assina com a chave desta empresa
   POST /dec {"cifrado"}            (x-admin-key) -> {"mensagem","assinado_por"}
@@ -57,6 +58,8 @@ class H(BaseHTTPRequestHandler):
         return True
     def do_GET(self):
         if self.path == "/health": return self.send(200, {"ok": True})
+        s = E("DELIVERY_SECRET")  # a URL secreta de entrega também serve para consultar o estado no navegador
+        if s and hmac.compare_digest(self.path, f"/e2ee/{s}/status"): return self.send(200, {"chave_carregada": bool(estado["priv"]), "key_id": estado["key_id"]})
         if self.path == "/status" and self.admin(): self.send(200, {"chave_carregada": bool(estado["priv"]), "key_id": estado["key_id"]})
         elif self.path != "/status": self.send(404, {"erro": "não encontrado"})
     def do_POST(self):
