@@ -58,9 +58,67 @@ def unscramble(d, key):
 
 LAYERS = (AESGCM, ChaCha20Poly1305, AESGCMSIV)
 
+# --- 30 camadas novas (v4), aplicadas DENTRO das 3 cifras AEAD, na mensagem já assinada ---
+# Camada 0: troca de letras. Cada byte vira um símbolo (ex.: a=π, A=÷) numa tabela embaralhada; o símbolo ocupa 2 bytes em UTF-8.
+# Camadas 1..29: 9 tipos reversíveis (xor, soma, S-box, rotação de bits, embaralhar posições, inverter blocos, xor/soma encadeados, nibbles+xor)
+# repetidos com chaves diferentes. A "tabela da empresa" (seed de 32 bytes) fica na produção de quem envia e viaja dentro do payload cifrado.
+# shortcut: são camadas clássicas (ofuscação em profundidade): a segurança vem do KEM híbrido, das assinaturas e das 3 cifras AEAD, não destas camadas.
+NCAM, SYM0 = 30, 0x0391
+
+def ks_of(key, n): return Cipher(algorithms.ChaCha20(key, b"\0" * 16), mode=None).encryptor().update(b"\0" * n)
+
+def cam_keys(ss, salt): return HKDF(hashes.SHA512(), 32 * NCAM, salt, b"e2ee-v4-camadas").derive(ss)
+
+def letras(d, key, enc):
+    tab = perm(256, key)
+    if enc:
+        o = bytearray()
+        for b in d: c = SYM0 + tab[b]; o += bytes((0xC0 | c >> 6, 0x80 | c & 0x3F))
+        return bytes(o)
+    inv = [0] * 256
+    for b, t in enumerate(tab): inv[t] = b
+    if len(d) % 2: raise ValueError("camada de letras inválida")
+    return bytes(inv[(((d[i] & 0x1F) << 6) | (d[i + 1] & 0x3F)) - SYM0] for i in range(0, len(d), 2))
+
+def camada(t, d, key, enc):  # um dos 9 tipos reversíveis; d vazio passa direto dos dois lados
+    n = len(d)
+    if not n: return d
+    if t == 4: return scramble(d, key) if enc else unscramble(d, key)
+    k = ks_of(key, n)
+    if t == 0: return bytes(a ^ b for a, b in zip(d, k))
+    if t == 1: return bytes((a + b if enc else a - b) & 255 for a, b in zip(d, k))
+    if t == 2:
+        tab = perm(256, key)
+        if not enc:
+            inv = [0] * 256
+            for b, x in enumerate(tab): inv[x] = b
+            tab = inv
+        return bytes(tab[a] for a in d)
+    if t == 3: return bytes(((a << r | a >> (8 - r)) if enc else (a >> r | a << (8 - r))) & 255 for a, r in zip(d, (x & 7 for x in k)))
+    if t == 5:
+        b = 2 + k[0] % 15; return b"".join(d[i:i + b][::-1] for i in range(0, n, b))
+    o, prev = bytearray(), k[0]
+    if t == 6:
+        for a in d: c = a ^ prev; o.append(c); prev = c if enc else a
+    elif t == 7:
+        for a in d: c = (a + prev) & 255 if enc else (a - prev) & 255; o.append(c); prev = c if enc else a
+    else:
+        for a, x in zip(d, k): o.append((((a << 4 | a >> 4) & 255) ^ x) if enc else ((((a ^ x) << 4) | ((a ^ x) >> 4)) & 255))
+    return bytes(o)
+
+def camadas(d, K, seed, enc):
+    k0 = hashlib.sha256(seed + K[:32]).digest()
+    ids = [(i, K[32 * i:32 * i + 32]) for i in range(1, NCAM)]
+    if enc:
+        d = letras(d, k0, True)
+        for i, k in ids: d = camada((i - 1) % 9, d, k, True)
+        return d
+    for i, k in reversed(ids): d = camada((i - 1) % 9, d, k, False)
+    return letras(d, k0, False)
+
 def sig_input(dst_pub, msg): return b"e2ee-sig-v3" + hashlib.sha256(dst_pub).digest() + msg
 
-def encrypt(msg, dst_pub, my_priv):
+def encrypt(msg, dst_pub, my_priv, tabela=None):
     _, _, ed, dsa, my_pub = load(my_priv)
     si = sig_input(dst_pub, msg)
     inner = bytes.fromhex(key_id(my_pub)) + ed.sign(si) + dsa.sign(si) + msg  # assina antes de cifrar
@@ -69,7 +127,8 @@ def encrypt(msg, dst_pub, my_priv):
     ss_x = eph.exchange(X25519PublicKey.from_public_bytes(dst_pub[:32]))
     head = eph_pub + ct
     k1, k2, k3, ks = keys(ss_x + ss_pq, head + dst_pub)
-    d = scramble(inner, ks)
+    seed = tabela or os.urandom(32)
+    d = scramble(seed + camadas(inner, cam_keys(ss_x + ss_pq, head + dst_pub), seed, True), ks)
     for L, k in zip(LAYERS, (k1, k2, k3)):
         n = os.urandom(12); d = n + L(k).encrypt(n, d, head)
     return head + d
@@ -79,10 +138,12 @@ def decrypt(blob, my_priv, lookup):
     x, m, _, _, my_pub = load(my_priv)
     head, d = blob[:HEAD], blob[HEAD:]
     ss_x = x.exchange(X25519PublicKey.from_public_bytes(head[:32]))
-    k1, k2, k3, ks = keys(ss_x + m.decapsulate(head[32:]), head + my_pub)
+    ss = ss_x + m.decapsulate(head[32:])
+    k1, k2, k3, ks = keys(ss, head + my_pub)
     for L, k in reversed(list(zip(LAYERS, (k1, k2, k3)))):
         d = L(k).decrypt(d[:12], d[12:], head)  # InvalidTag se adulterado
-    inner = unscramble(d, ks)
+    d = unscramble(d, ks)
+    inner = camadas(d[32:], cam_keys(ss, head + my_pub), d[:32], False)
     sid, ed_sig, dsa_sig, msg = inner[:16].hex(), inner[16:80], inner[80:16 + SIG], inner[16 + SIG:]
     spub = lookup(sid)
     if spub is None or key_id(spub) != sid: raise ValueError("remetente desconhecido")

@@ -15,6 +15,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import e2ee
 
 E = os.environ.get
+# "tabela da empresa" (seed da camada de troca de letras): fica aqui na produção, nunca vai ao Supabase; cada mensagem enviada por esta produção a usa
+TABELA = bytes.fromhex(E("E2EE_TABELA")) if E("E2EE_TABELA") else os.urandom(32)
 estado = {"priv": None, "key_id": None, "token": None}
 efemeras = {}                          # eph_id -> (privada, expira): chave de uso único do modo envio, só na memória
 caixa = collections.deque(maxlen=50)   # mensagens recebidas no modo envio (shortcut: só em memória; troque por seu processamento real)
@@ -26,7 +28,7 @@ def carregar(priv_text, token):  # confere que a privada bate com o id do arquiv
 
 def persistir(priv_text, token):  # as env vars do Render são o cofre; isto reinicia o serviço e ele recarrega no boot
     if not (E("RENDER_API_KEY") and E("RENDER_SERVICE_ID")): return False
-    for k, v in (("E2EE_PRIVATE_KEY", priv_text), ("E2EE_API_TOKEN", token)):
+    for k, v in (("E2EE_PRIVATE_KEY", priv_text), ("E2EE_API_TOKEN", token), ("E2EE_TABELA", TABELA.hex())):
         r = urllib.request.Request(f"https://api.render.com/v1/services/{E('RENDER_SERVICE_ID')}/env-vars/{k}", method="PUT",
             data=json.dumps({"value": v}).encode(), headers={"Authorization": "Bearer " + E("RENDER_API_KEY"), "Content-Type": "application/json"})
         urllib.request.urlopen(r, timeout=20).read()
@@ -102,7 +104,7 @@ class H(BaseHTTPRequestHandler):
             if self.path == "/enc":
                 rows = rpc("get_pub", p_token=estado["token"], p_company=b["destino"], p_device=DEV())
                 if not rows: return self.send(404, {"erro": "empresa sem chave ativa"})
-                blob = e2ee.encrypt(b["mensagem"].encode(), base64.b64decode(rows[0]["pub"]), priv)
+                blob = e2ee.encrypt(b["mensagem"].encode(), base64.b64decode(rows[0]["pub"]), priv, TABELA)
                 return self.send(200, {"cifrado": base64.b64encode(blob).decode()})
             def lookup(i):
                 r = rpc("lookup_key", p_token=estado["token"], p_key_id=i, p_device=DEV())
